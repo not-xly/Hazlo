@@ -208,6 +208,63 @@ select {
     transition: transform 0.15s ease;
 }
 
+/* Capa delantera que se desliza; detrás queda el botón rojo Borrar */
+.task-item {
+    position: relative;
+    overflow: hidden;
+}
+
+.task-front {
+    position: relative;
+    z-index: 1;
+    background: var(--card-bg);
+    border-radius: inherit;
+    transition: transform 0.2s ease;
+    /* El desplazamiento vertical sigue siendo del navegador; el horizontal es para deslizar */
+    touch-action: pan-y;
+    -webkit-touch-callout: none;
+}
+
+.task-front.swiping {
+    transition: none;
+}
+
+.swipe-delete {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0;
+    border: none;
+    background: var(--danger);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: width 0.2s ease;
+}
+
+/* El texto queda centrado en el hueco abierto (84 px) y luego pegado a la derecha */
+.swipe-delete span {
+    flex: 0 0 84px;
+    text-align: center;
+}
+
+.swipe-delete.swiping {
+    transition: none;
+}
+
+.task-item.removing {
+    transition: height 0.2s ease, opacity 0.2s ease 0.1s;
+    opacity: 0;
+}
+
 .task-item.dragging {
     position: relative;
     z-index: 10;

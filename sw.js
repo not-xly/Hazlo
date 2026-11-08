@@ -1,7 +1,9 @@
 // Service worker: guarda la app para que funcione sin conexión.
-// Estrategia "red primero": si hay conexión usa la versión nueva; si no, la guardada.
+// Estrategia "red primero" con límite de tiempo: si la red responde rápido usa la
+// versión nueva; si no hay conexión o tarda demasiado, usa la guardada.
 
-const CACHE_VERSION = 'hazlo-v3';
+const CACHE_VERSION = 'hazlo-v4';
+const NETWORK_TIMEOUT = 3000; // ms antes de usar la copia guardada (cobertura mala)
 const APP_SHELL = [
     './',
     './index.html',
@@ -16,9 +18,10 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_SHELL))
+        caches.open(CACHE_VERSION)
+            .then((cache) => cache.addAll(APP_SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+            .then(() => self.skipWaiting())
     );
-    self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -31,19 +34,35 @@ self.addEventListener('activate', (event) => {
     );
 });
 
+// Copia guardada; para abrir la app siempre sirve index.html
+function fromCache(request) {
+    return caches.match(request, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        if (request.mode === 'navigate') return caches.match('./index.html');
+        return Response.error();
+    });
+}
+
 self.addEventListener('fetch', (event) => {
     const request = event.request;
     if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
 
+    // Aunque se use la copia guardada, la respuesta de la red actualiza la caché
+    let saving = null;
+    const network = fetch(request).then((response) => {
+        if (response.ok) {
+            const copy = response.clone();
+            saving = caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
+        }
+        return response;
+    });
+    event.waitUntil(network.then(() => saving).catch(() => {}));
+
+    const timeout = new Promise((resolve, reject) => {
+        setTimeout(() => reject(new Error('timeout')), NETWORK_TIMEOUT);
+    });
+
     event.respondWith(
-        fetch(request)
-            .then((response) => {
-                if (response.ok) {
-                    const copy = response.clone();
-                    caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
-                }
-                return response;
-            })
-            .catch(() => caches.match(request))
+        Promise.race([network, timeout]).catch(() => fromCache(request))
     );
 });

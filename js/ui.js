@@ -93,11 +93,25 @@ function createTaskItem(task) {
         createActionButton('delete', 'Borrar', 'trash', 'danger')
     );
 
-    li.append(row, actions);
+    // Deslizar a la izquierda descubre el botón rojo Borrar, como en el iPhone
+    const swipeDelete = document.createElement('button');
+    swipeDelete.type = 'button';
+    swipeDelete.className = 'swipe-delete';
+    swipeDelete.dataset.action = 'swipe-delete';
+    const swipeLabel = document.createElement('span');
+    swipeLabel.textContent = 'Borrar';
+    swipeDelete.appendChild(swipeLabel);
+
+    const front = document.createElement('div');
+    front.className = 'task-front';
+    front.append(row, actions);
+
+    li.append(swipeDelete, front);
     return li;
 }
 
 function renderTasks() {
+    openSwipeItem = null;
     listElement.innerHTML = '';
 
     const visible = getVisibleTasks(currentFilter);
@@ -126,6 +140,11 @@ function handleAction(button, item) {
 
     if (action === 'edit') {
         startEdit(item);
+        return;
+    }
+
+    if (action === 'swipe-delete') {
+        removeWithAnimation(item);
         return;
     }
 
@@ -216,7 +235,9 @@ function startDrag(event, item, handle) {
         fromIndex,
         toIndex: fromIndex,
         pointerId: event.pointerId,
+        startX: event.clientX,
         startY: event.clientY,
+        decided: false,
         startScrollY: window.scrollY,
         clientY: event.clientY,
         // Distancia entre filas (alto + separación); las filas colapsadas tienen el mismo alto
@@ -236,6 +257,22 @@ function startDrag(event, item, handle) {
 
 function onDragMove(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
+
+    // Desde el asa también se puede deslizar a la izquierda para borrar
+    if (!drag.decided) {
+        const dx = event.clientX - drag.startX;
+        const dy = event.clientY - drag.startY;
+        if (Math.abs(dx) < SWIPE_START && Math.abs(dy) < SWIPE_START) return;
+        drag.decided = true;
+        if (Math.abs(dx) > Math.abs(dy)) {
+            const { item, startX, startY } = drag;
+            stopDrag();
+            startSwipe(event, item, startX, startY);
+            onSwipeMove(event);
+            return;
+        }
+    }
+
     drag.clientY = event.clientY;
     updateDrag();
 }
@@ -276,22 +313,143 @@ function updateDrag() {
     });
 }
 
-function endDrag(event) {
-    if (!drag || event.pointerId !== drag.pointerId) return;
-
+function stopDrag() {
     clearInterval(drag.timer);
     window.removeEventListener('pointermove', onDragMove);
     window.removeEventListener('pointerup', endDrag);
     window.removeEventListener('pointercancel', endDrag);
     document.body.classList.remove('is-dragging');
+    drag.item.classList.remove('dragging');
+    drag = null;
+}
+
+function endDrag(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
 
     const { fromIndex, toIndex } = drag;
     const moved = event.type === 'pointerup' && fromIndex !== toIndex;
-    drag = null;
+    stopDrag();
 
     if (moved) moveVisibleTask(currentFilter, fromIndex, toIndex);
     renderTasks();
 }
+
+// Deslizar a la izquierda para borrar (como en el iPhone): un deslizamiento corto deja
+// abierto el botón Borrar; uno largo borra directamente.
+const SWIPE_REVEAL = 84;          // px que queda abierto el botón Borrar
+const SWIPE_START = 10;           // px de movimiento para decidir si el gesto es horizontal
+const SWIPE_DELETE_RATIO = 0.55;  // fracción del ancho a partir de la cual se borra al soltar
+
+let swipe = null;
+let openSwipeItem = null;
+let suppressClick = false;
+
+function setSwipeOffset(item, x, animate) {
+    const front = item.querySelector('.task-front');
+    const button = item.querySelector('.swipe-delete');
+    front.classList.toggle('swiping', !animate);
+    button.classList.toggle('swiping', !animate);
+    front.style.transform = x ? `translateX(${x}px)` : '';
+    // El rojo ocupa solo el hueco que deja la fila (y un poco bajo su esquina redondeada)
+    button.style.width = x ? `${-x + 12}px` : '';
+}
+
+function closeSwipe(item) {
+    setSwipeOffset(item, 0, true);
+    if (openSwipeItem === item) openSwipeItem = null;
+}
+
+function removeWithAnimation(item) {
+    if (item.classList.contains('removing')) return;
+    const id = Number(item.dataset.id);
+    openSwipeItem = null;
+
+    setSwipeOffset(item, -item.offsetWidth, true);
+    item.style.height = `${item.offsetHeight}px`;
+    item.classList.add('removing');
+    setTimeout(() => { item.style.height = '0px'; }, 180);
+    setTimeout(() => {
+        deleteTask(id);
+        renderTasks();
+    }, 400);
+}
+
+function startSwipe(event, item, startX = event.clientX, startY = event.clientY) {
+    swipe = {
+        item,
+        pointerId: event.pointerId,
+        startX,
+        startY,
+        base: item === openSwipeItem ? -SWIPE_REVEAL : 0,
+        x: 0,
+        decided: false,
+        horizontal: false
+    };
+    swipe.x = swipe.base;
+
+    window.addEventListener('pointermove', onSwipeMove);
+    window.addEventListener('pointerup', endSwipe);
+    window.addEventListener('pointercancel', endSwipe);
+}
+
+function onSwipeMove(event) {
+    if (!swipe || event.pointerId !== swipe.pointerId) return;
+    const dx = event.clientX - swipe.startX;
+    const dy = event.clientY - swipe.startY;
+
+    if (!swipe.decided) {
+        if (Math.abs(dx) < SWIPE_START && Math.abs(dy) < SWIPE_START) return;
+        swipe.decided = true;
+        swipe.horizontal = Math.abs(dx) > Math.abs(dy);
+        if (swipe.horizontal) clearTimeout(expandTimer);
+    }
+    if (!swipe.horizontal) return;
+
+    event.preventDefault();
+    swipe.x = clamp(swipe.base + dx, -swipe.item.offsetWidth, 0);
+    setSwipeOffset(swipe.item, swipe.x, false);
+}
+
+function endSwipe(event) {
+    if (!swipe || event.pointerId !== swipe.pointerId) return;
+    window.removeEventListener('pointermove', onSwipeMove);
+    window.removeEventListener('pointerup', endSwipe);
+    window.removeEventListener('pointercancel', endSwipe);
+
+    const { item, x, base, horizontal } = swipe;
+    swipe = null;
+
+    if (!horizontal) {
+        // Tocar o desplazar una fila abierta la cierra
+        if (base) closeSwipe(item);
+        return;
+    }
+
+    suppressClick = true;
+    if (event.type === 'pointerup' && x < -item.offsetWidth * SWIPE_DELETE_RATIO) {
+        removeWithAnimation(item);
+    } else if (x < -SWIPE_REVEAL / 2) {
+        setSwipeOffset(item, -SWIPE_REVEAL, true);
+        openSwipeItem = item;
+    } else {
+        closeSwipe(item);
+    }
+}
+
+// Con una fila abierta, tocar en cualquier otro sitio la cierra sin hacer nada más
+document.addEventListener('pointerdown', (event) => {
+    suppressClick = false;
+    if (!openSwipeItem || event.target.closest('.swipe-delete')) return;
+    suppressClick = true;
+    if (!openSwipeItem.contains(event.target)) closeSwipe(openSwipeItem);
+}, true);
+
+document.addEventListener('click', (event) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    event.preventDefault();
+    event.stopPropagation();
+}, true);
 
 // Eventos
 
@@ -316,10 +474,19 @@ filterControl.addEventListener('click', (event) => {
 });
 
 listElement.addEventListener('pointerdown', (event) => {
-    const handle = event.target.closest('.drag-handle');
-    if (!handle) return;
+    if (drag || swipe || !event.isPrimary || event.button !== 0) return;
 
-    startDrag(event, handle.closest('.task-item'), handle);
+    const handle = event.target.closest('.drag-handle');
+    if (handle) {
+        if (openSwipeItem) closeSwipe(openSwipeItem);
+        startDrag(event, handle.closest('.task-item'), handle);
+        return;
+    }
+
+    const item = event.target.closest('.task-item');
+    if (!item || item.classList.contains('removing')) return;
+    if (!event.target.closest('.task-front') || event.target.closest('textarea')) return;
+    startSwipe(event, item);
 });
 
 listElement.addEventListener('click', (event) => {
