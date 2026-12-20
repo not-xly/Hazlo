@@ -349,46 +349,6 @@ body.is-dragging * {
     -webkit-user-select: none;
 }
 
-/* Acciones: solo visibles con la tarea expandida */
-.task-actions {
-    display: none;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 0 10px 10px 42px;
-}
-
-.task-item.expanded .task-actions {
-    display: flex;
-}
-
-.chip {
-    height: 32px;
-    padding: 0 10px;
-    border: none;
-    border-radius: 8px;
-    background: var(--action-bg);
-    color: var(--text-main);
-    font-size: 13px;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    cursor: pointer;
-}
-
-.chip svg {
-    width: 14px;
-    height: 14px;
-}
-
-.chip:active {
-    background: var(--border);
-}
-
-.chip.danger {
-    color: var(--danger);
-}
-
 .edit-input {
     width: 100%;
     margin: 6px 0;

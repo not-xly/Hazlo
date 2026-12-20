@@ -2,7 +2,7 @@
 // Estrategia "red primero" con límite de tiempo: si la red responde rápido usa la
 // versión nueva; si no hay conexión o tarda demasiado, usa la guardada.
 
-const CACHE_VERSION = 'hazlo-v4';
+const CACHE_VERSION = 'hazlo-v5';
 const NETWORK_TIMEOUT = 3000; // ms antes de usar la copia guardada (cobertura mala)
 const APP_SHELL = [
     './',

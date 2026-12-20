@@ -4,16 +4,13 @@ const ICONS = {
     grip: [[9, 6], [15, 6], [9, 12], [15, 12], [9, 18], [15, 18]]
         .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="currentColor" stroke="none"/>`)
         .join(''),
-    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
-    swap: '<path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/>',
-    trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'
 };
 
 // Plazos: corto, medio y viajes (la letra del badge sale de la primera letra: C, M, V)
 const DEADLINE_LABELS = { corto: 'Corto', medio: 'Medio', viaje: 'Viajes' };
 const NEXT_DEADLINE = { corto: 'medio', medio: 'viaje', viaje: 'corto' };
 
-const EXPAND_DELAY = 250;   // ms para distinguir un toque simple de un doble toque
+const DOUBLE_TAP = 350;     // ms para distinguir un toque simple de un doble toque
 const EDGE_ZONE = 80;       // px cerca del borde donde se desplaza la lista al arrastrar
 const SCROLL_STEP = 8;      // px por tick de desplazamiento
 
@@ -40,17 +37,7 @@ function createIcon(name) {
     return svg;
 }
 
-function createActionButton(action, label, icon, extraClass = '') {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = `chip ${extraClass}`.trim();
-    button.dataset.action = action;
-    button.appendChild(createIcon(icon));
-    button.appendChild(document.createTextNode(label));
-    return button;
-}
-
-// Fila compacta: [badge] [texto de una línea] [arrastrar]. Las acciones quedan ocultas hasta tocar la tarea.
+// Fila compacta: [badge] [texto de una línea] [arrastrar]. Un toque muestra el texto entero; doble toque lo edita.
 function createTaskItem(task) {
     const li = document.createElement('li');
     li.className = 'task-item';
@@ -78,21 +65,6 @@ function createTaskItem(task) {
 
     row.append(badge, text, handle);
 
-    // Botones para elegir directamente cualquiera de los otros plazos
-    const actions = document.createElement('div');
-    actions.className = 'task-actions';
-    Object.keys(DEADLINE_LABELS)
-        .filter(deadline => deadline !== task.deadline)
-        .forEach(deadline => {
-            const button = createActionButton('set-deadline', `Pasar a ${DEADLINE_LABELS[deadline]}`, 'swap');
-            button.dataset.deadline = deadline;
-            actions.appendChild(button);
-        });
-    actions.append(
-        createActionButton('edit', 'Editar', 'edit'),
-        createActionButton('delete', 'Borrar', 'trash', 'danger')
-    );
-
     // Deslizar a la izquierda descubre el botón rojo Borrar, como en el iPhone
     const swipeDelete = document.createElement('button');
     swipeDelete.type = 'button';
@@ -104,7 +76,7 @@ function createTaskItem(task) {
 
     const front = document.createElement('div');
     front.className = 'task-front';
-    front.append(row, actions);
+    front.append(row);
 
     li.append(swipeDelete, front);
     return li;
@@ -138,19 +110,10 @@ function handleAction(button, item) {
     const action = button.dataset.action;
     const id = Number(item.dataset.id);
 
-    if (action === 'edit') {
-        startEdit(item);
-        return;
-    }
-
     if (action === 'swipe-delete') {
         removeWithAnimation(item);
         return;
     }
-
-    if (action === 'delete') deleteTask(id);
-
-    if (action === 'set-deadline') setTaskDeadline(id, button.dataset.deadline);
 
     if (action === 'cycle-deadline') {
         const task = tasks.find(t => t.id === id);
@@ -169,9 +132,20 @@ function toggleExpanded(item) {
     if (opening) item.classList.add('expanded');
 }
 
-function scheduleExpand(item) {
+// Un toque despliega o pliega el texto; un segundo toque rápido sobre la misma tarea la edita.
+// Se detecta a mano porque el dblclick no es fiable en el iPhone.
+let lastTap = { item: null, time: 0 };
+
+function handleTextTap(item) {
+    const now = Date.now();
     clearTimeout(expandTimer);
-    expandTimer = setTimeout(() => toggleExpanded(item), EXPAND_DELAY);
+    if (lastTap.item === item && now - lastTap.time < DOUBLE_TAP) {
+        lastTap = { item: null, time: 0 };
+        startEdit(item);
+        return;
+    }
+    lastTap = { item, time: now };
+    expandTimer = setTimeout(() => toggleExpanded(item), DOUBLE_TAP);
 }
 
 function startEdit(item) {
@@ -500,15 +474,8 @@ listElement.addEventListener('click', (event) => {
     }
 
     if (event.target.closest('.task-text')) {
-        scheduleExpand(item);
+        handleTextTap(item);
     }
-});
-
-listElement.addEventListener('dblclick', (event) => {
-    const item = event.target.closest('.task-item');
-    if (!item || !event.target.closest('.task-text')) return;
-
-    startEdit(item);
 });
 
 // PWA: registrar el service worker (requiere https, como GitHub Pages)

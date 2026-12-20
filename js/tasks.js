@@ -3,7 +3,7 @@
 const STORAGE_KEY = 'hazlo_tasks';
 
 const DEFAULT_TASKS = [
-    { id: 1, text: "Toca una tarea para ver opciones. Doble toque para editar. Arrastra el icono de la derecha para ordenar. Desliza a la izquierda para borrar.", deadline: "corto" },
+    { id: 1, text: "Toca una tarea para verla entera. Doble toque para editar. Toca la letra para cambiar de plazo. Arrastra el icono de la derecha para ordenar. Desliza a la izquierda para borrar.", deadline: "corto" },
     { id: 2, text: "Ejemplo de tarea en el listado", deadline: "medio" }
 ];
 
