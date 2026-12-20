@@ -478,10 +478,29 @@ listElement.addEventListener('click', (event) => {
     }
 });
 
+// Si hay una versión publicada distinta de la cargada, recarga sola (al abrir y al volver a la app).
+// No recarga mientras se edita una tarea o se está escribiendo una nueva.
+const APP_FILES = ['./', './js/tasks.js', './js/ui.js', './css/styles.css'];
+let loadedVersion = null;
+
+async function checkForUpdate() {
+    try {
+        const texts = await Promise.all(APP_FILES.map(file =>
+            fetch(file, { cache: 'no-store' }).then(r => (r.ok ? r.text() : Promise.reject()))));
+        const version = texts.join('\n');
+        if (loadedVersion === null) loadedVersion = version;
+        else if (version !== loadedVersion && !listElement.querySelector('textarea') && !taskInput.value.trim()) location.reload();
+    } catch (error) {
+        // Sin conexión: seguimos con la versión cargada
+    }
+}
+
 // PWA: registrar el service worker (requiere https, como GitHub Pages)
-if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    checkForUpdate();
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') checkForUpdate();
     });
 }
 

@@ -2,7 +2,7 @@
 // Estrategia "red primero" con límite de tiempo: si la red responde rápido usa la
 // versión nueva; si no hay conexión o tarda demasiado, usa la guardada.
 
-const CACHE_VERSION = 'hazlo-v5';
+const CACHE_VERSION = 'hazlo-v6';
 const NETWORK_TIMEOUT = 3000; // ms antes de usar la copia guardada (cobertura mala)
 const APP_SHELL = [
     './',
@@ -49,7 +49,8 @@ self.addEventListener('fetch', (event) => {
 
     // Aunque se use la copia guardada, la respuesta de la red actualiza la caché
     let saving = null;
-    const network = fetch(request).then((response) => {
+    // no-cache: pregunta siempre al servidor y no se queda con la copia de la caché del navegador
+    const network = fetch(request, { cache: 'no-cache' }).then((response) => {
         if (response.ok) {
             const copy = response.clone();
             saving = caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
